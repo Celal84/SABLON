@@ -35,6 +35,13 @@ Nasıl: Ayrıca söylenmesini bekleme, izin sorma, adımlar arasında bekleme ya
 9. Yükleme başarısızsa: eski sürümü silme, durumu bildir.
 10. Klasörde o uygulamadan yalnızca yeni sürümün kaldığını doğrula.
 
+### Android APK kuralları
+- **Sabit keystore:** Uygulama başına tek, kalıcı bir imza anahtarı üret ve o uygulamanın özel reposunda sakla; her sürüm aynı anahtarla imzalanır (anahtar değişirse güncelleme üstüne kurulamaz). Keystore içeren repo açık (public) yapılmaz; bunu README'ye yaz.
+- **Release derleme:** Dağıtılan APK her zaman imzalı `release` derlemesidir (`assembleRelease`, debuggable değil); debug APK dağıtma.
+- **En az izin:** Manifest'te yalnızca gerçekten kullanılan izinler bulunsun; kullanılmayanı çıkar.
+- **Hassas izin öncesi bilgilendirme:** Erişilebilirlik, bildirim erişimi, konum, kamera gibi hassas bir izin istenmeden önce ne için kullanıldığını ve verinin nereye gittiğini anlatan açık bir ekran göster, onay al.
+- **Rapor:** Paket adını (applicationId) ve imza sertifikasının SHA-256 parmak izini, Android Developer Console kaydı için kullanıcıya bildir ve README'ye yaz.
+
 ### Bildirim
 - İş bitince tek cümleyle bildir: uygulama adı, eski sürüm → yeni sürüm, kayıt yeri (web: GitHub, APK: Drive "Claude Apk").
 
