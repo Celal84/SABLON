@@ -107,7 +107,7 @@ jobs:
       yayinla: ${{ steps.s.outputs.yayinla }}
       derle: ${{ steps.s.outputs.derle }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Sürümü oku, yeni sürüm mü karar ver
         id: s
@@ -166,15 +166,15 @@ jobs:
       SURUM: ${{ needs.hazirlik.outputs.surum }}
       DOSYA_ADI: ${{ needs.hazirlik.outputs.dosya }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: hashFiles('package.json') != ''
         with:
           node-version: ${{ inputs.node_surumu }}
           cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         if: inputs.tur == 'apk'
         with:
           distribution: temurin
@@ -282,7 +282,7 @@ jobs:
       DOSYA_ADI: ${{ needs.hazirlik.outputs.dosya }}
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: actions/download-artifact@v4
         if: inputs.tur == 'apk' || inputs.web_zip
