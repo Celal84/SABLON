@@ -1,0 +1,29 @@
+# Kopyala: .github/workflows/surum.yml
+# APK uygulaması: sürüm dosyası değişince imzalı APK → GitHub Release + "apk" dalı (Drive)
+name: Sürüm
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      zorla:
+        description: Sürüm değişmemiş olsa da derle ve yayınla
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  surum:
+    uses: Celal84/SABLON/.github/workflows/surum-hatti.yml@main
+    with:
+      tur: apk
+      uygulama_adi: UygulamaAdi                      # boşluksuz; dosya: UygulamaAdi_vX.Y.Z.apk
+      derle_komutu: bash build.sh "$APK_YOLU"        # Gradle ise: ./gradlew --no-daemon assembleRelease
+      # apk_ciktisi: app/build/outputs/apk/release/app-release.apk   # Gradle ise aç
+      imza_sha256: ""                                # ilk derlemeden sonra özetteki değeri yaz
+      zorla: ${{ inputs.zorla == true }}
+    secrets: inherit                                 # KEYSTORE_BASE64 / KEYSTORE_PASSWORD varsa
