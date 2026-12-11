@@ -20,6 +20,7 @@ Nasıl: Ayrıca söylenmesini bekleme, izin sorma, adımlar arasında bekleme ya
    - Emin değilsen tek kısa soru sor.
 4. Yeni sürüm numarasını repodaki sürüm dosyasına yaz.
 5. Adlandırma her zaman: `UygulamaAdı_vX.Y.Z`
+6. Derleme, release/tag ve `apk` dalı işi için repoda ayrı iş akışı yazma; SABLON'daki ortak sürüm hattını çağır (`ornekler/surum-apk.yml` veya `ornekler/surum-web.yml` → `.github/workflows/surum.yml`). Sürüm dosyası değişip main'e gidince yayın kendiliğinden olur.
 
 ### Web uygulamaları
 6. Sürüm numarasını uygulama ekranındaki başlıkta göster (ör. "Emsal Hesabı v1.3.0").

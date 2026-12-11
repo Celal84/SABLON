@@ -1,0 +1,353 @@
+# Ortak sürüm hattı (reusable workflow)
+# Tüm uygulama repoları bu dosyayı çağırır; bir düzeltme burada yapılınca hepsine geçer.
+#
+# Ne yapar:
+#   1. Sürümü repodaki sürüm dosyasından okur (package.json, AndroidManifest.xml,
+#      build.gradle(.kts) veya VERSION). Ad: UygulamaAdı_vX.Y.Z
+#   2. Etiket yoksa "yeni sürüm" sayar; PR'da yalnızca derleme denetimi yapar, yayınlamaz.
+#   3. Web: derler, istenirse GitHub Pages'e yayınlar, release/tag açar.
+#      APK: imzalı release APK derler, imzayı ve debuggable olmadığını denetler,
+#      release'e ve "apk" dalına koyar (Claude'un Drive eşitlemesi oradan alır).
+#
+# Çağırma örneği: README.md → "Ortak sürüm hattı"
+name: Ortak sürüm hattı
+
+on:
+  workflow_call:
+    inputs:
+      tur:
+        description: "web veya apk"
+        type: string
+        required: true
+      uygulama_adi:
+        description: "Dosya/etiket adı, boşluksuz (ör. DunyaVeTurkiyeAtlasi)"
+        type: string
+        required: true
+      surum_dosyasi:
+        description: "Boşsa sırayla aranır: package.json, AndroidManifest.xml, android/AndroidManifest.xml, app/build.gradle.kts, app/build.gradle, VERSION"
+        type: string
+        default: ""
+      etiket_bicimi:
+        description: "{AD} ve {SURUM} yer tutucuları; kural: {AD}_v{SURUM}"
+        type: string
+        default: "{AD}_v{SURUM}"
+      test_komutu:
+        description: "Boşsa test adımı atlanır"
+        type: string
+        default: ""
+      derle_komutu:
+        description: "Web için boşsa 'npm ci && npm run build'. APK için zorunlu; APK'yı $APK_YOLU yoluna üretmeli ya da apk_ciktisi verilmeli"
+        type: string
+        default: ""
+      apk_ciktisi:
+        description: "APK derle_komutu sonrası buradaysa $APK_YOLU'na kopyalanır (ör. app/build/outputs/apk/release/app-release.apk)"
+        type: string
+        default: ""
+      cikti_klasoru:
+        description: "Web derleme klasörü"
+        type: string
+        default: dist
+      web_zip:
+        description: "Web: derleme klasörünü zip'leyip release'e ekle"
+        type: boolean
+        default: true
+      pages:
+        description: "Web: ana dala her push'ta GitHub Pages'e yayınla (çağıran iş akışı pages: write ve id-token: write vermeli)"
+        type: boolean
+        default: false
+      imza_sha256:
+        description: "APK imza sertifikasının beklenen SHA-256'sı (iki nokta veya boşluk olmadan). Boşsa yalnızca uyarı verilir"
+        type: string
+        default: ""
+      apk_dali:
+        description: "APK'yı tek dosyalık 'apk' dalına koy (Drive eşitlemesi için)"
+        type: boolean
+        default: true
+      dagitim_reposu:
+        description: "APK release'ini ayrıca açacak açık repo (ör. Celal84/TabletKontrol-APK); APK_REPO_TOKEN gerekir"
+        type: string
+        default: ""
+      node_surumu:
+        type: string
+        default: "22"
+      java_surumu:
+        type: string
+        default: "17"
+      android_sdk:
+        description: "APK: build-tools/platform 35 kurulsun"
+        type: boolean
+        default: true
+      zorla:
+        description: "Sürüm değişmese de derle ve yayınla"
+        type: boolean
+        default: false
+    secrets:
+      KEYSTORE_BASE64:
+        required: false
+      KEYSTORE_PASSWORD:
+        required: false
+      APK_REPO_TOKEN:
+        required: false
+    outputs:
+      surum:
+        value: ${{ jobs.hazirlik.outputs.surum }}
+      etiket:
+        value: ${{ jobs.hazirlik.outputs.etiket }}
+      yayinlandi:
+        value: ${{ jobs.hazirlik.outputs.yayinla }}
+
+jobs:
+  hazirlik:
+    runs-on: ubuntu-latest
+    outputs:
+      surum: ${{ steps.s.outputs.surum }}
+      etiket: ${{ steps.s.outputs.etiket }}
+      dosya: ${{ steps.s.outputs.dosya }}
+      yayinla: ${{ steps.s.outputs.yayinla }}
+      derle: ${{ steps.s.outputs.derle }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sürümü oku, yeni sürüm mü karar ver
+        id: s
+        env:
+          TUR: ${{ inputs.tur }}
+          AD: ${{ inputs.uygulama_adi }}
+          DOSYA: ${{ inputs.surum_dosyasi }}
+          BICIM: ${{ inputs.etiket_bicimi }}
+          ZORLA: ${{ inputs.zorla }}
+          VARSAYILAN_DAL: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          case "$TUR" in web|apk) ;; *) echo "::error::tur 'web' veya 'apk' olmalı (verilen: $TUR)"; exit 1;; esac
+          case "$AD" in *[[:space:]]*|"") echo "::error::uygulama_adi boş veya boşluklu olamaz"; exit 1;; esac
+
+          if [ -z "$DOSYA" ]; then
+            for f in package.json AndroidManifest.xml android/AndroidManifest.xml app/build.gradle.kts app/build.gradle VERSION; do
+              [ -f "$f" ] && { DOSYA="$f"; break; }
+            done
+          fi
+          [ -n "$DOSYA" ] && [ -f "$DOSYA" ] || { echo "::error::Sürüm dosyası bulunamadı"; exit 1; }
+          case "$DOSYA" in
+            *package.json) SURUM=$(node -p "require('./$DOSYA').version") ;;
+            *.xml) SURUM=$(grep -o 'android:versionName="[^"]*"' "$DOSYA" | head -1 | cut -d'"' -f2) ;;
+            *.gradle|*.gradle.kts) SURUM=$(grep -oE 'versionName *=? *"[^"]+"' "$DOSYA" | head -1 | cut -d'"' -f2) ;;
+            *) SURUM=$(tr -d ' \r\n' < "$DOSYA") ;;
+          esac
+          echo "$SURUM" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            || { echo "::error::$DOSYA içindeki sürüm X.Y.Z biçiminde değil: '$SURUM'"; exit 1; }
+
+          ETIKET="${BICIM//\{AD\}/$AD}"; ETIKET="${ETIKET//\{SURUM\}/$SURUM}"
+          if [ "$TUR" = apk ]; then DOSYA_ADI="${AD}_v${SURUM}.apk"; else DOSYA_ADI="${AD}_v${SURUM}.zip"; fi
+
+          ANA="false"; [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$GITHUB_REF_NAME" = "$VARSAYILAN_DAL" ] && ANA="true"
+          YAYINLA="false"; NEDEN="yayın yok (PR veya yan dal)"
+          if [ "$ANA" = true ]; then
+            if [ "$ZORLA" = true ]; then YAYINLA=true; NEDEN="elle istendi"
+            elif ! git ls-remote --exit-code --tags origin "refs/tags/$ETIKET" >/dev/null; then YAYINLA=true; NEDEN="yeni sürüm"
+            else NEDEN="$ETIKET zaten yayında"; fi
+          fi
+          # Web her seferinde derlenir (Pages için); APK yalnızca yayın veya PR denetiminde
+          DERLE=true
+          if [ "$TUR" = apk ] && [ "$YAYINLA" = false ] && [ "$GITHUB_EVENT_NAME" != pull_request ]; then DERLE=false; fi
+
+          { echo "surum=$SURUM"; echo "etiket=$ETIKET"; echo "dosya=$DOSYA_ADI"; echo "yayinla=$YAYINLA"; echo "derle=$DERLE"; } >> "$GITHUB_OUTPUT"
+          echo "### ${AD} v${SURUM} ($TUR): $NEDEN" >> "$GITHUB_STEP_SUMMARY"
+
+  derle:
+    needs: hazirlik
+    if: needs.hazirlik.outputs.derle == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+      DOSYA_ADI: ${{ needs.hazirlik.outputs.dosya }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: ${{ inputs.node_surumu }}
+          cache: ${{ hashFiles('package-lock.json') != '' && 'npm' || '' }}
+
+      - uses: actions/setup-java@v4
+        if: inputs.tur == 'apk'
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java_surumu }}
+
+      - name: Android build-tools / platform 35
+        if: inputs.tur == 'apk' && inputs.android_sdk
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" >/dev/null
+
+      - name: İmza anahtarını hazırla (gizli değişken varsa)
+        if: inputs.tur == 'apk'
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "::add-mask::$KS_PASS"
+            echo "KEYSTORE_PASSWORD=$KS_PASS" >> "$GITHUB_ENV"
+          else
+            echo "Gizli anahtar yok; derleme betiği repodaki kalıcı anahtarı kullanır."
+          fi
+
+      - name: Test
+        if: inputs.test_komutu != ''
+        run: ${{ inputs.test_komutu }}
+
+      - name: Derle
+        env:
+          KOMUT: ${{ inputs.derle_komutu }}
+          TUR: ${{ inputs.tur }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/cikti"
+          export APK_YOLU="$RUNNER_TEMP/cikti/$DOSYA_ADI"
+          if [ -z "$KOMUT" ]; then
+            [ "$TUR" = web ] && KOMUT="npm ci && npm run build" || { echo "::error::APK için derle_komutu zorunlu"; exit 1; }
+          fi
+          bash -euo pipefail -c "$KOMUT"
+          echo "APK_YOLU=$APK_YOLU" >> "$GITHUB_ENV"
+
+      - name: APK'yı topla ve denetle
+        if: inputs.tur == 'apk'
+        env:
+          KAYNAK: ${{ inputs.apk_ciktisi }}
+          BEKLENEN: ${{ inputs.imza_sha256 }}
+        run: |
+          set -euo pipefail
+          [ -n "$KAYNAK" ] && cp "$KAYNAK" "$APK_YOLU"
+          [ -f "$APK_YOLU" ] || { echo "::error::APK üretilmedi: $APK_YOLU (derle_komutu veya apk_ciktisi'ni kontrol et)"; exit 1; }
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK_YOLU" | tee "$RUNNER_TEMP/imza.txt"
+          GERCEK=$(grep -m1 'SHA-256 digest' "$RUNNER_TEMP/imza.txt" | awk '{print $NF}')
+          echo "İmza SHA-256: \`$GERCEK\`" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$BEKLENEN" ]; then
+            B=$(echo "$BEKLENEN" | tr -d ': ' | tr 'A-F' 'a-f')
+            [ "$GERCEK" = "$B" ] || { echo "::error::APK beklenen kalıcı anahtarla imzalanmamış; eski sürümün üstüne kurulmaz"; exit 1; }
+          else
+            echo "::warning::imza_sha256 verilmemiş; anahtar değişimi yakalanamaz. Değer: $GERCEK"
+          fi
+          if "$BT/aapt2" dump badging "$APK_YOLU" | grep -q application-debuggable; then
+            echo "::error::Dağıtılan APK debuggable olmamalı (assembleRelease kullan)"; exit 1
+          fi
+          sha256sum "$APK_YOLU"
+
+      - name: Web çıktısını zip'le
+        if: inputs.tur == 'web' && inputs.web_zip && needs.hazirlik.outputs.yayinla == 'true'
+        env:
+          KLASOR: ${{ inputs.cikti_klasoru }}
+        run: |
+          set -euo pipefail
+          grep -rqF "$SURUM" "$KLASOR" || echo "::warning::Derlenen web çıktısında sürüm ($SURUM) görünmüyor; başlıkta sürüm gösteriliyor mu?"
+          (cd "$KLASOR" && zip -qr "$RUNNER_TEMP/cikti/$DOSYA_ADI" .)
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.tur == 'apk' || (inputs.web_zip && needs.hazirlik.outputs.yayinla == 'true')
+        with:
+          name: surum-dosyasi
+          path: ${{ runner.temp }}/cikti/${{ env.DOSYA_ADI }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.tur == 'web' && inputs.pages && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+        with:
+          path: ${{ inputs.cikti_klasoru }}
+
+      - name: Anahtarı sil
+        if: always() && inputs.tur == 'apk'
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
+  yayinla:
+    needs: [hazirlik, derle]
+    if: needs.hazirlik.outputs.yayinla == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: surum-hatti-yayin-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+      ETIKET: ${{ needs.hazirlik.outputs.etiket }}
+      DOSYA_ADI: ${{ needs.hazirlik.outputs.dosya }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        if: inputs.tur == 'apk' || inputs.web_zip
+        with:
+          name: surum-dosyasi
+          path: cikti
+
+      - name: Sürüm notlarını hazırla
+        run: |
+          : > notlar.md
+          for f in CHANGELOG.md SURUM_NOTLARI.md; do
+            [ -f "$f" ] || continue
+            awk -v a="## $SURUM" -v b="## v$SURUM" -v c="## [$SURUM]" \
+              'index($0,a)==1||index($0,b)==1||index($0,c)==1{p=1;next} /^## /{if(p)exit} p' "$f" > notlar.md
+            [ -s notlar.md ] && break
+            [ "$f" = SURUM_NOTLARI.md ] && cp "$f" notlar.md
+          done
+          [ -s notlar.md ] && echo "NOT_ARG=--notes-file notlar.md" >> "$GITHUB_ENV" || echo "NOT_ARG=--generate-notes" >> "$GITHUB_ENV"
+
+      - name: GitHub Release
+        run: |
+          set -euo pipefail
+          DOSYALAR=$(ls cikti/* 2>/dev/null || true)
+          if gh release view "$ETIKET" >/dev/null 2>&1; then
+            [ -n "$DOSYALAR" ] && gh release upload "$ETIKET" $DOSYALAR --clobber
+          else
+            gh release create "$ETIKET" $DOSYALAR --target "$GITHUB_SHA" --title "$ETIKET" $NOT_ARG --latest
+          fi
+          echo "Release: $ETIKET" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: APK'yı apk dalına koy (Drive eşitlemesi için)
+        if: inputs.tur == 'apk' && inputs.apk_dali
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d); cp "cikti/$DOSYA_ADI" "$d/"
+          cd "$d"; git init -q -b apk; git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "$DOSYA_ADI"
+          git push -fq "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apk
+
+      - name: Açık dağıtım reposuna release
+        if: inputs.tur == 'apk' && inputs.dagitim_reposu != ''
+        env:
+          GH_TOKEN: ${{ secrets.APK_REPO_TOKEN }}
+          REPO: ${{ inputs.dagitim_reposu }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::warning::APK_REPO_TOKEN yok; $REPO reposunda release açılmadı"; exit 0; }
+          if gh release view "$ETIKET" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$ETIKET" "cikti/$DOSYA_ADI" --clobber -R "$REPO"
+          else
+            gh release create "$ETIKET" "cikti/$DOSYA_ADI" -R "$REPO" --title "$ETIKET" $NOT_ARG --latest
+          fi
+
+  pages:
+    needs: [hazirlik, derle]
+    if: inputs.tur == 'web' && inputs.pages && github.event_name != 'pull_request' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages-${{ github.repository }}
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
