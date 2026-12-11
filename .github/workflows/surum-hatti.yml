@@ -135,8 +135,10 @@ jobs:
             *.gradle|*.gradle.kts) SURUM=$(grep -oE 'versionName *=? *"[^"]+"' "$DOSYA" | head -1 | cut -d'"' -f2) ;;
             *) SURUM=$(tr -d ' \r\n' < "$DOSYA") ;;
           esac
+          echo "$SURUM" | grep -Eq '^[0-9]+(\.[0-9]+){1,2}$' \
+            || { echo "::error::$DOSYA içindeki sürüm okunamadı veya geçersiz: '$SURUM'"; exit 1; }
           echo "$SURUM" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' \
-            || { echo "::error::$DOSYA içindeki sürüm X.Y.Z biçiminde değil: '$SURUM'"; exit 1; }
+            || echo "::warning::Sürüm '$SURUM' X.Y.Z biçiminde değil; bir sonraki sürümde üç haneye geçin (ör. 2.6.0)"
 
           ETIKET="${BICIM//\{AD\}/$AD}"; ETIKET="${ETIKET//\{SURUM\}/$SURUM}"
           if [ "$TUR" = apk ]; then DOSYA_ADI="${AD}_v${SURUM}.apk"; else DOSYA_ADI="${AD}_v${SURUM}.zip"; fi
