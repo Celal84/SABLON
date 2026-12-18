@@ -1,0 +1,28 @@
+name: Kontrol
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('package.json') != ''
+        with:
+          node-version: 22
+
+      - name: Bağımlılıklar
+        if: hashFiles('package.json') != ''
+        run: npm ci || npm install
+
+      - name: Kontroller
+        run: bash scripts/check.sh
