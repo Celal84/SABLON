@@ -1,0 +1,23 @@
+# Kopyala: .github/workflows/surum.yml
+# Web uygulaması: her push'ta GitHub Pages; sürüm değişince release/tag UygulamaAdi_vX.Y.Z
+name: Sürüm
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  surum:
+    uses: Celal84/SABLON/.github/workflows/surum-hatti.yml@main
+    with:
+      tur: web
+      uygulama_adi: UygulamaAdi
+      test_komutu: npm ci && npm test
+      pages: true

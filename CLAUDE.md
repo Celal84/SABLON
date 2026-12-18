@@ -13,6 +13,7 @@ Yeni sürüm hazır olduğunda ya da APK istendiğinde, ayrıca söylenmesini be
 2. Sürüm: hata düzeltme → son rakam (1.2.3 → 1.2.4), yeni özellik → ortadaki rakam (1.2.3 → 1.3.0). Emin değilsen tek kısa soru sor. Yeni sürümü repodaki sürüm dosyasına yaz.
 3. Adlandırma her zaman `UygulamaAdı_vX.Y.Z`.
 4. GitHub'da `UygulamaAdı_vX.Y.Z` adıyla release/tag aç.
+5. Derleme, release/tag ve `apk` dalı için repoda ayrı iş akışı yazma; SABLON'daki ortak sürüm hattını çağır (`ornekler/surum-apk.yml` veya `ornekler/surum-web.yml` → `.github/workflows/surum.yml`). Sürüm dosyası değişip main'e gidince yayın kendiliğinden olur.
 
 **Web:** Sürüm uygulamanın başlığında görünür (ör. "Emsal Hesabı v1.3.0"). Yalnızca GitHub'da durur, Drive'a kopyalanmaz.
 
