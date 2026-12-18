@@ -5,6 +5,7 @@ Bu dosya yalnızca koddan anlaşılamayan kuralları içerir. Kesin yasaklar `.c
 ## Kontrol
 - İş, `scripts/check.sh` geçmeden bitmiş sayılmaz. Projeye özel derleme ve test adımlarını bu dosyaya ekle.
 - Aynı kontroller her push ve PR'da `.github/workflows/check.yml` ile çalışır.
+- Davranışı değişen her işte, bitirmeden önce `verify` skill'iyle uygulamayı çalıştırıp dene.
 - Soru gerekiyorsa işe başlamadan önce hepsini tek seferde sor.
 
 ## Sürüm yayınlama
