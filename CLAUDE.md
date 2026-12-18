@@ -36,8 +36,9 @@ Her uygulamada "Güncelle" butonu olur. Açılışta GitHub'daki son release kon
 ## Gizli bilgiler
 Token, API anahtarı ve Gist ID koda, commit'e, release'e veya uygulama paketine gömülmez. Kullanıcı ekrandan girer ya da secret olarak tanımlanır.
 
-## Yeni repo
-Yeni repolar bu şablondan açılır. Mevcut repolara bu dosya eklenmez.
+## Yeni repo ve eşitleme
+- Yeni repolar bu şablondan açılır.
+- Mevcut bir repoda yeni güncelleme ya da sürüm istendiğinde, önce o reponun CLAUDE.md'sinin ortak kısmını `Celal84/SABLON` reposundaki güncel CLAUDE.md ile eşitle. Repoya özel bölümleri koru. Kontrol dosyalarını (check.sh, hook, settings) ekleme.
 
 ## Platformlar arası eşitleme (GitHub Gist)
 Ne zaman: Kullanıcı verisi saklayan her uygulamada (kayıt, ayar, liste, hesap sonucu vb.). Veri tutmayan uygulamalarda gerekmez; emin değilsen başta sor.
