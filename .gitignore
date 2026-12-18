@@ -1,0 +1,12 @@
+# Gizli dosyalar: asla commit edilmez
+.env
+.env.*
+*.jks
+*.keystore
+keystore-password.txt
+
+# Derleme çıktıları
+node_modules/
+dist/
+*.apk
+*.idsig
