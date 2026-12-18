@@ -24,5 +24,17 @@ jobs:
         if: hashFiles('package.json') != ''
         run: npm ci || npm install
 
+      - uses: actions/setup-java@v4
+        if: hashFiles('android/**', 'gradlew') != ''
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Android SDK (build-tools 35 / platform 35)
+        if: hashFiles('android/**', 'gradlew') != ''
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0" "platforms;android-35" >/dev/null
+
       - name: Kontroller
         run: bash scripts/check.sh
